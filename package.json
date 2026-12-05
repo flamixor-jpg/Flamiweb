@@ -1,0 +1,15 @@
+{
+  "name": "flami-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FLAMI AI 1.0 - responsive AI chat web app",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "dotenv": "^16.4.7"
+  }
+}
