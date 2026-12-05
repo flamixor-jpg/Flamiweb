@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#100e14">
+  <meta name="description" content="FLAMI AI — ваш интеллектуальный помощник.">
+  <title>FLAMI AI 1.0</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <div class="brand-mark">F</div>
+        <div class="brand-copy"><strong>FLAMI</strong><span>AI 1.0</span></div>
+        <button class="icon-btn close-sidebar" id="closeSidebar" aria-label="Закрыть меню">×</button>
+      </div>
+      <button class="new-chat" id="newChat"><span>＋</span> Новый чат</button>
+      <div class="side-label">ИСТОРИЯ</div>
+      <div class="history-list" id="historyList"></div>
+      <div class="sidebar-bottom">
+        <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText">Проверка подключения…</span></div>
+        <button class="settings-link" id="settingsButton"><span>⚙</span> Настройки</button>
+        <div class="profile"><div class="avatar">F</div><div><b>FLAMI AI</b><small>Версия 1.0</small></div></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuButton" aria-label="Открыть меню">☰</button>
+        <div class="mobile-brand"><span class="brand-mark small">F</span><b>FLAMI AI</b></div>
+        <div class="topbar-right">
+          <span class="model-pill"><span class="tiny-dot"></span><span id="modelName">FLAMI AI 1.0</span></span>
+          <button class="icon-btn" id="exportButton" title="Экспорт чата" aria-label="Экспорт чата">⇩</button>
+        </div>
+      </header>
+
+      <section class="conversation" id="conversation">
+        <div class="welcome" id="welcome">
+          <div class="welcome-symbol"><span>F</span><i></i></div>
+          <div class="eyebrow">ВАШ ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК</div>
+          <h1>Приветствую вас<span class="accent">.</span></h1>
+          <p>Чем могу помочь сегодня?</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Объясни сложную тему простыми словами."><span>✦</span><b>Объяснить тему</b><small>Разберёмся шаг за шагом</small></button>
+            <button class="suggestion" data-prompt="Помоги придумать идею для проекта."><span>⌘</span><b>Придумать идею</b><small>От идеи до плана действий</small></button>
+            <button class="suggestion" data-prompt="Напиши пример кода и объясни его."><span>⌁</span><b>Написать код</b><small>Помощь с программированием</small></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="composer">
+          <textarea id="messageInput" rows="1" placeholder="Напишите сообщение FLAMI…" aria-label="Сообщение"></textarea>
+          <div class="composer-tools">
+            <div class="tool-group">
+              <button class="tool-btn" id="voiceButton" title="Голосовой ввод" aria-label="Голосовой ввод">🎙</button>
+              <span class="tool-hint" id="voiceHint">Голосовой ввод</span>
+            </div>
+            <div class="send-group">
+              <span class="enter-hint">Enter — отправить</span>
+              <button class="send-btn" id="sendButton" aria-label="Отправить сообщение"><span>↑</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="disclaimer">FLAMI AI может ошибаться. Проверяйте важную информацию.</div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head"><div><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2 id="settingsTitle">Настройки</h2></div><button class="icon-btn" id="closeSettings" aria-label="Закрыть">×</button></div>
+      <label class="setting-row"><span><b>Тема оформления</b><small>Выберите внешний вид FLAMI</small></span><select id="themeSelect"><option value="obsidian">Obsidian Purple</option><option value="wine">Dark Wine</option><option value="midnight">Midnight</option></select></label>
+      <label class="setting-row"><span><b>Озвучивать ответы</b><small>Читать ответы вслух после получения</small></span><input type="checkbox" id="speakToggle"></label>
+      <div class="setting-note">Ключ Gemini хранится только в серверном файле .env. Не отправляйте его другим людям и не вставляйте в код сайта.</div>
+      <button class="primary-btn" id="doneSettings">Готово</button>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
