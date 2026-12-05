@@ -7,8 +7,8 @@ function uid(){ return Date.now().toString(36) + Math.random().toString(36).slic
 function load(){
   try { state.chats = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { state.chats=[]; }
   const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
-  document.body.dataset.theme = settings.theme || "obsidian";
-  $("themeSelect").value = settings.theme || "obsidian";
+  document.body.dataset.theme = settings.theme || "anime";
+  $("themeSelect").value = settings.theme || "anime";
   $("speakToggle").checked = Boolean(settings.speak);
   if(state.chats.length){ state.activeId = state.chats[0].id; }
   renderHistory(); renderMessages();
