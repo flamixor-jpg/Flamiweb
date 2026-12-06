@@ -47,3 +47,37 @@
   .welcome{padding:14px 0 18px}
 }
 @media(max-width:360px){.func-btn small{display:none}.func-btn .ic{font-size:20px}}
+
+/* ===== Графика v2: фон-частицы, свои иконки, анимации ===== */
+#fxBg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.app-shell{position:relative;z-index:1}
+.topbar{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+
+.welcome-symbol{animation:flBob 5s ease-in-out infinite}
+@keyframes flBob{50%{transform:translateY(-6px)}}
+.welcome h1{background:linear-gradient(120deg,#fff 35%,var(--tacc,#c4b5fd));-webkit-background-clip:text;background-clip:text;color:transparent}
+.welcome h1 .accent{-webkit-text-fill-color:var(--tacc,#c4b5fd)}
+
+.func-btn{animation:flIn .55s both}
+.func-btn:nth-child(2){animation-delay:.06s}.func-btn:nth-child(3){animation-delay:.12s}
+.func-btn:nth-child(4){animation-delay:.18s}.func-btn:nth-child(5){animation-delay:.24s}.func-btn:nth-child(6){animation-delay:.3s}
+.premium-card{animation:flIn .55s .36s both,flGlow 3.4s ease-in-out infinite;position:relative;overflow:hidden}
+.premium-card::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.16) 50%,transparent 60%);
+  transform:translateX(-120%);animation:flShine 4.5s ease-in-out infinite}
+.message{animation:flIn .35s both}
+@keyframes flIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes flGlow{50%{box-shadow:0 0 24px var(--tglow1,#a78bfa55)}}
+@keyframes flShine{55%,100%{transform:translateX(120%)}}
+
+.ic svg,.ni svg,.tool-btn svg,.v-bar svg{display:block;width:22px;height:22px}
+.func-btn .ic,.premium-card .ic{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;
+  color:var(--tacc,#c4b5fd);background:rgba(255,255,255,.06);box-shadow:inset 0 0 14px var(--tglow2,#0000)}
+.nav-btn .ni{filter:none;display:grid;place-items:center;height:24px}
+.nav-btn{position:relative}
+.nav-btn.active::before{content:"";position:absolute;top:-6px;left:25%;right:25%;height:2px;border-radius:2px;
+  background:var(--tacc,#c4b5fd);box-shadow:0 0 10px var(--tacc,#c4b5fd)}
+.tool-btn{color:var(--tacc,#c4b5fd)}
+.v-bar button svg{width:26px;height:26px}
+.v-mic svg{width:32px;height:32px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
