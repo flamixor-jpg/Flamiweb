@@ -71,12 +71,14 @@ async function sendMessage(text){
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||"Ошибка сервера");
     chat.messages.push({role:"assistant",text:data.answer});
+    if (window.flamiVoiceOnReply) window.flamiVoiceOnReply(data.answer);
     $("modelName").textContent="FLAMI AI 1.0";
     appendMessage(chat.messages.at(-1),chat.messages.length-1);
     if($("speakToggle").checked) speakText(data.answer);
   }catch(error){
     chat.messages.pop();
     toast(error.message||"Не удалось отправить сообщение");
+    if (window.flamiVoiceOnError) window.flamiVoiceOnError();
     if(!chat.messages.length) $("welcome").style.display="block";
   }finally{setBusy(false);chat.updated=Date.now();save();renderHistory();scrollBottom();}
 }
