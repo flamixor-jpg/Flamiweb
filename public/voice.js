@@ -216,7 +216,8 @@
     t += 0.03;
     const noise = 0.6 + 0.4 * Math.abs(Math.sin(t * 2.3) * Math.cos(t * 1.1));
     amp += (target() * noise - amp) * 0.1;
-    draw();
+    window.flamiAmp = amp;
+    if (!(window.flamiGL && window.flamiGL.on)) draw();
     raf = requestAnimationFrame(frame);
   }
 
@@ -314,4 +315,11 @@
     }
   };
 })();
-      
+
+/* Подключаем WebGL-сферу (если не заработает, остаётся 2D-версия) */
+(function () {
+  const s = document.createElement("script");
+  s.src = "/voice-gl.js";
+  document.body.appendChild(s);
+})();
+    
