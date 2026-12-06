@@ -1,610 +1,317 @@
-/* FLAMI AI — VOICE SYSTEM V6 */
-
-(() => {
-  "use strict";
-
+/* FLAMI AI — голосовой режим (версия 3). Подключается после app.js и home.js */
+(function () {
   const $ = (id) => document.getElementById(id);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, isOpen = false, muted = false, busy = false, raf = 0;
 
-  let overlay;
-  let canvas;
-  let cx;
-  let animationId = 0;
-  let recognition = null;
-  let listening = false;
-  let waitingReply = false;
-  let speaking = false;
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "/voice.css";
+  document.head.appendChild(css);
 
-  let U = 640;
-  let C = U / 2;
-  let R = 120;
-  const TAU = Math.PI * 2;
+  const ov = document.createElement("div");
+  ov.className = "voice-overlay";
+  ov.hidden = true;
+  ov.innerHTML =
+    '<div class="v-top"><div class="v-logo"><div class="brand-mark">F</div><div>FLAMI<em>AI</em></div></div>' +
+    '<button id="vBack" aria-label="Закрыть">✕</button></div>' +
+    '<h2 class="v-title">Голосовой режим</h2>' +
+    '<div class="v-stage"><div class="v-orb"></div><canvas id="vCanvas" width="1156" height="1156"></canvas></div>' +
+    '<p class="v-status" id="vTitle">Слушаю вас…</p><p class="v-sub" id="vSub">Говорите, я отвечу</p>' +
+    '<div class="v-bar">' +
+    '<button class="v-end" id="vEnd" aria-label="Завершить чат">📞</button>' +
+    '<button class="v-mic" id="vMute" aria-label="Микрофон">🎙</button>' +
+    '<button class="v-stop" id="vStop" aria-label="Прервать ответ">✕</button></div>';
+  document.body.appendChild(ov);
 
-  let t = 0;
-  let amp = 0;
-  const petals = [];
-
-  function currentTheme() {
-    const theme = document.body.dataset.theme;
-    if (theme === "cosmic") return "cosmic";
-    if (theme === "obsidian-red") return "obsidian-red";
-    return "anime";
+  function say(text) {
+    const el = $("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 2600);
   }
 
-  function createOverlay() {
-    if (overlay) return;
-
-    overlay = document.createElement("div");
-    overlay.className = "voice-overlay";
-    overlay.hidden = true;
-
-    overlay.innerHTML = `
-      <div class="v-top">
-        <button class="v-end" type="button" aria-label="Закрыть">×</button>
-        <div class="v-logo">FLAMI AI</div>
-        <div style="width:40px"></div>
-      </div>
-
-      <div class="v-stage">
-        <canvas class="v-canvas"></canvas>
-        <div class="v-orb"></div>
-      </div>
-
-      <div class="v-status">FLAMI готова к разговору</div>
-      <div class="v-sub">Нажми на микрофон, чтобы начать</div>
-
-      <div class="v-bar">
-        <button class="v-stop" type="button">Завершить</button>
-        <button class="v-mic" type="button" aria-label="Микрофон">●</button>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    const style = document.createElement("style");
-    style.textContent = `
-      .voice-overlay[hidden] { display:none !important; }
-      .v-canvas {
-        position:absolute;
-        left:-25%;
-        top:-25%;
-        width:150%;
-        height:150%;
-        pointer-events:none;
-      }
-    `;
-    document.head.appendChild(style);
-
-    canvas = overlay.querySelector(".v-canvas");
-    cx = canvas.getContext("2d");
-
-    overlay.querySelector(".v-end").onclick = closeVoice;
-    overlay.querySelector(".v-stop").onclick = closeVoice;
-    overlay.querySelector(".v-mic").onclick = toggleMicrophone;
-
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
+  function setState(state, title, sub) {
+    ov.dataset.state = state;
+    $("vTitle").textContent = title;
+    $("vSub").textContent = sub;
   }
 
-  function resizeCanvas() {
-    if (!canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = U * dpr;
-    canvas.height = U * dpr;
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function setStatus(main, sub) {
-    if (!overlay) return;
-    overlay.querySelector(".v-status").textContent = main;
-    overlay.querySelector(".v-sub").textContent = sub || "";
-  }
-
-  function setMicActive(active) {
-    if (!overlay) return;
-    const mic = overlay.querySelector(".v-mic");
-    mic.classList.toggle("active", active);
-    mic.textContent = active ? "Ⅱ" : "●";
-  }
-
-  function openVoice() {
-    createOverlay();
-    overlay.hidden = false;
-    document.body.classList.add("voice-active");
-
-    setStatus("FLAMI готова к разговору", "Нажми на микрофон, чтобы начать");
-    setMicActive(false);
-
-    if (!animationId) animate();
-  }
-
-  function stopRecognition() {
-    if (recognition) {
-      try { recognition.stop(); } catch (_) {}
-      recognition = null;
-    }
-    listening = false;
-    setMicActive(false);
-  }
-
-  function closeVoice() {
-    stopRecognition();
-
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-
-    waitingReply = false;
-    speaking = false;
-
-    if (overlay) overlay.hidden = true;
-    document.body.classList.remove("voice-active");
-
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = 0;
-    }
-  }
-
-  function toggleMicrophone() {
-    if (listening) {
-      stopRecognition();
-      setStatus("Микрофон выключен", "Нажми на микрофон, чтобы продолжить");
-      return;
-    }
-
-    startRecognition();
-  }
-
-  function startRecognition() {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setStatus("Голосовой ввод недоступен",
-        "Попробуй открыть FLAMI в Chrome");
-      return;
-    }
-
-    if (typeof state !== "undefined" && state.busy) {
-      setStatus("FLAMI ещё отвечает", "Подожди окончания ответа");
-      return;
-    }
-
-    const rec = new SpeechRecognition();
-    recognition = rec;
-    rec.lang = "ru-RU";
-    rec.interimResults = false;
-    rec.continuous = false;
-    rec.maxAlternatives = 1;
-
-    listening = true;
-    waitingReply = false;
-    setMicActive(true);
-    setStatus("Слушаю тебя…", "Говори после сигнала");
-
-    rec.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-      if (!transcript) {
-        setStatus("Не удалось разобрать речь", "Попробуй ещё раз");
-        return;
-      }
-
-      waitingReply = true;
-      stopRecognition();
-      setStatus("Отправляю сообщение…", transcript);
-
-      if (typeof sendMessage === "function") {
-        sendMessage(transcript);
-      } else {
-        waitingReply = false;
-        setStatus("Ошибка подключения", "Функция чата не найдена");
-      }
-    };
-
-    rec.onerror = (event) => {
-      waitingReply = false;
-      stopRecognition();
-
-      const messages = {
-        "not-allowed": "Разреши доступ к микрофону в браузере",
-        "no-speech": "Речь не обнаружена. Попробуй ещё раз",
-        "network": "Проблема с распознаванием речи"
-      };
-
-      setStatus("Не удалось распознать речь",
-        messages[event.error] || "Попробуй ещё раз");
-    };
-
-    rec.onend = () => {
-      listening = false;
-      setMicActive(false);
-
-      if (!waitingReply && !speaking && !overlay.hidden) {
-        setStatus("FLAMI готова к разговору",
-          "Нажми на микрофон, чтобы начать");
-      }
-    };
-
-    try {
-      rec.start();
-    } catch (_) {
-      listening = false;
-      recognition = null;
-      setMicActive(false);
-      setStatus("Не удалось включить микрофон",
-        "Закрой экран и попробуй снова");
-    }
-  }
-
-  function speakReply(text) {
-    waitingReply = false;
-
-    if (!overlay || overlay.hidden) return;
-    if (!text || !("speechSynthesis" in window)) {
-      setStatus("Ответ получен", "Можешь продолжить разговор");
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "ru-RU";
-    utterance.rate = 1;
-    utterance.pitch = 1;
-
-    speaking = true;
-    setStatus("FLAMI отвечает…", "Слушай ответ");
-
-    utterance.onend = () => {
-      speaking = false;
-      if (!overlay.hidden) {
-        setStatus("FLAMI готова продолжить",
-          "Нажми на микрофон, чтобы ответить");
-      }
-    };
-
-    utterance.onerror = () => {
-      speaking = false;
-      if (!overlay.hidden) {
-        setStatus("Ответ получен", "Нажми на микрофон, чтобы продолжить");
-      }
-    };
-
-    window.speechSynthesis.speak(utterance);
-  }
-
-  window.flamiVoiceOnReply = (text) => {
-    if (waitingReply) speakReply(text);
+  /* ---------- Эффекты (имитация, не реагируют на громкость) ---------- */
+  const cv = $("vCanvas"), cx = cv.getContext("2d");
+  const U = 578, C = U / 2, R = 116, TAU = 6.2832;
+  const PAL = {
+    anime: ["255,123,224", "170,40,200", "255,235,250"],
+    "obsidian-red": ["255,74,46", "255,160,60", "130,10,24"],
+    cosmic: ["106,141,255", "176,107,255", "70,50,190"]
   };
+  let t = 0, amp = 0, petals = [];
 
-  window.flamiVoiceOnError = () => {
-    waitingReply = false;
-    if (overlay && !overlay.hidden) {
-      setStatus("Не удалось получить ответ",
-        "Проверь подключение и попробуй снова");
-    }
-  };
-
-  /* Графические эффекты */
-
-  function glow(x, y, radius, color, alpha) {
-    const g = cx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(${color},${alpha})`);
-    g.addColorStop(1, `rgba(${color},0)`);
+  const hash = (n) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  function target() {
+    const s = ov.dataset.state;
+    return s === "listen" ? 0.55 : s === "speak" ? 0.9 : s === "think" ? 0.25 : 0.05;
+  }
+  function blob(x, y, r, rgb, a) {
+    const g = cx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(" + rgb + "," + a + ")");
+    g.addColorStop(1, "rgba(" + rgb + ",0)");
     cx.fillStyle = g;
-    cx.beginPath();
-    cx.arc(x, y, radius, 0, TAU);
-    cx.fill();
+    cx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  function lightning(x, y, angle, length, depth, seed) {
-    let px = x;
-    let py = y;
-    const steps = 9;
-
-    for (let i = 1; i <= steps; i++) {
-      const progress = i / steps;
-      const wobble = Math.sin(seed * 12.31 + i * 8.17) * 13;
-      const nx = x + Math.cos(angle) * length * progress
-        + Math.cos(angle + Math.PI / 2) * wobble;
-      const ny = y + Math.sin(angle) * length * progress
-        + Math.sin(angle + Math.PI / 2) * wobble;
-
-      cx.beginPath();
-      cx.moveTo(px, py);
-      cx.lineTo(nx, ny);
-      cx.stroke();
-
-      px = nx;
-      py = ny;
+  function bolt(x, y, ang, len, d, seed) {
+    const pts = [];
+    cx.beginPath(); cx.moveTo(x, y);
+    let px = x, py = y;
+    for (let i = 1; i <= 7; i++) {
+      ang += (hash(seed + i * 3.1 + d * 17) - 0.5) * 0.9;
+      px += Math.cos(ang) * len / 7; py += Math.sin(ang) * len / 7;
+      if (Math.hypot(px - C, py - C) > R * 0.97) break;
+      cx.lineTo(px, py);
+      pts.push([px, py, ang, i]);
     }
-  }
-
-  function drawCosmic() {
-    cx.save();
-    cx.beginPath();
-    cx.arc(C, C, R, 0, TAU);
-    cx.clip();
-
-    const bg = cx.createRadialGradient(C-30, C-40, 5, C, C, R);
-    bg.addColorStop(0, "#344b9c");
-    bg.addColorStop(.4, "#17265e");
-    bg.addColorStop(1, "#030511");
-    cx.fillStyle = bg;
-    cx.fillRect(0, 0, U, U);
-
-    glow(C, C, R, "70,130,255", .65);
-    glow(C-30, C-45, R*.65, "140,180,255", .45);
-
-    cx.save();
-    cx.globalCompositeOperation = "lighter";
-
-    for (let layer = 0; layer < 2; layer++) {
-      for (let i = 0; i < 100; i++) {
-        const a = i / 100 * TAU;
-        const phase = t * (layer ? -.7 : .8);
-        cx.beginPath();
-
-        for (let j = 0; j <= 100; j++) {
-          const v = j / 100 * TAU;
-          const x = C + Math.cos(a + v*.45 + phase)*R*.88*Math.sin(v);
-          const y = C + Math.sin(v)*R*.88;
-          j === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+    cx.stroke();
+    if (d < 2) {
+      pts.forEach((q) => {
+        if (hash(seed + q[3] * 5.7 + d) > 0.66) {
+          const sg = hash(seed + q[3]) > 0.5 ? 0.8 : -0.8;
+          cx.lineWidth = d === 0 ? 1.3 : 0.8;
+          bolt(q[0], q[1], q[2] + sg, len * 0.5, d + 1, seed * 1.7 + q[3]);
         }
-
-        cx.strokeStyle = layer
-          ? "rgba(100,235,255,.23)"
-          : "rgba(190,140,255,.25)";
-        cx.lineWidth = 1.2;
-        cx.stroke();
-      }
+      });
     }
-
-    for (let i = 0; i < 70; i++) {
-      const a = i / 70 * TAU;
-      cx.beginPath();
-
-      for (let j = 0; j <= 80; j++) {
-        const p = j / 80;
-        const x = C + Math.cos(a+p*TAU*1.4+t*.2)*R*.84;
-        const y = C + Math.sin(a+p*TAU*1.4+t*.2)*R*.84;
-        j === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
-      }
-
-      cx.strokeStyle = "rgba(110,230,255,.22)";
-      cx.lineWidth = .8;
-      cx.stroke();
-    }
-
-    glow(C, C, 65, "130,210,255", .65);
-    glow(C-10, C-15, 35, "220,245,255", .8);
-    cx.restore();
-    cx.restore();
-
-    cx.save();
-    cx.translate(C, C);
-    cx.rotate(-.08);
-
-    for (let i = 0; i < 3; i++) {
-      cx.beginPath();
-      cx.ellipse(0, 0, R*(2.75+i*.12), R*(.20+i*.035), 0, 0, TAU);
-      cx.strokeStyle = i === 1
-        ? "rgba(100,255,245,.85)"
-        : "rgba(100,180,255,.48)";
-      cx.lineWidth = 2;
-      cx.shadowColor = "#65eaff";
-      cx.shadowBlur = 16;
-      cx.stroke();
-    }
-
-    cx.restore();
-    cx.shadowBlur = 0;
   }
 
-  function drawRed() {
+  function drawFx(theme, pal) {
+    const sp = 0.6 + amp * 1.6;
     cx.save();
-    cx.beginPath();
-    cx.arc(C, C, R, 0, TAU);
-    cx.clip();
-
-    const bg = cx.createRadialGradient(C, C, 2, C, C, R);
-    bg.addColorStop(0, "#fff0d0");
-    bg.addColorStop(.035, "#ffac72");
-    bg.addColorStop(.12, "#b92726");
-    bg.addColorStop(.48, "#350b18");
-    bg.addColorStop(1, "#050105");
-
-    cx.fillStyle = bg;
-    cx.fillRect(0, 0, U, U);
-    glow(C, C, 90, "255,55,35", .8);
-
-    cx.save();
+    cx.beginPath(); cx.arc(C, C, R, 0, TAU); cx.clip();
+    cx.fillStyle = "#05030a"; cx.fillRect(0, 0, U, U);
     cx.globalCompositeOperation = "lighter";
     cx.lineCap = "round";
 
-    const seed = Math.floor(t * 3);
-
-    for (let i = 0; i < 16; i++) {
-      const a = i*TAU/16 + Math.sin(t*.3)*.08;
-      cx.lineWidth = 3;
-      cx.strokeStyle = "rgba(255,90,65,.95)";
-      cx.shadowColor = "#ff3020";
-      cx.shadowBlur = 22;
-      lightning(C, C, a, R*.95, 0, seed*13+i*19);
+    if (theme === "obsidian-red") {
+      const g = cx.createRadialGradient(C, C, 0, C, C, R);
+      g.addColorStop(0, "rgba(130,10,22,0.6)"); g.addColorStop(1, "rgba(12,2,6,1)");
+      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
+      const seed = Math.floor(t * 8), n = 7 + Math.round(amp * 6);
+      cx.shadowColor = "#ff2a2a"; cx.shadowBlur = 10;
+      for (let k = 0; k < n; k++) {
+        cx.lineWidth = 2.2;
+        cx.strokeStyle = "rgba(255," + Math.round(70 + hash(seed + k) * 90) + ",70," + (0.55 + amp * 0.4) + ")";
+        bolt(C, C, (k / n) * TAU + hash(seed + k) * 0.5, R * 0.98, 0, seed * 13 + k);
+      }
+      cx.shadowBlur = 0;
+      blob(C, C, R * 0.3, "255,200,170", 0.9);
+    } else if (theme === "cosmic") {
+      const g = cx.createRadialGradient(C, C, 0, C, C, R);
+      g.addColorStop(0, "rgba(40,70,140,0.55)"); g.addColorStop(1, "rgba(10,8,30,1)");
+      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
+      blob(C, C, R * 0.55, "110,170,255", 0.22);
+      cx.lineWidth = 1;
+      const rr = R * 0.9 * (0.94 + amp * 0.12);
+      for (let k = 0; k < 30; k++) {
+        const f = k / 30;
+        cx.strokeStyle = k % 2 ? "rgba(90,230,235,0.5)" : "rgba(190,115,255,0.5)";
+        cx.beginPath();
+        cx.ellipse(C, C, rr, rr * Math.abs(Math.cos(f * Math.PI + t * 0.5)) + 2, f * Math.PI + t * 0.25, 0, TAU);
+        cx.stroke();
+      }
+    } else {
+      const g = cx.createRadialGradient(C, C, 0, C, C, R);
+      g.addColorStop(0, "rgba(120,30,140,0.55)"); g.addColorStop(1, "rgba(14,4,22,1)");
+      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
+      for (let i = 0; i < 6; i++) {
+        const a = t * sp * (0.5 + i * 0.13) + i * 1.7, rad = R * 0.4 * (0.6 + 0.4 * Math.sin(t * 0.7 + i));
+        blob(C + Math.cos(a) * rad, C + Math.sin(a * 1.1) * rad, R * 0.6, pal[i % 3], 0.45 + amp * 0.3);
+      }
+      cx.lineWidth = 1.1;
+      for (let k = 0; k < 26; k++) {
+        const base = (k / 26) * TAU;
+        cx.strokeStyle = "rgba(255,225,250," + (0.3 + amp * 0.4) + ")";
+        cx.beginPath();
+        for (let r = 2; r <= R; r += 4) {
+          const a = base + Math.sin(r * 0.05 + t * sp + k) * 0.55;
+          const x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+          r === 2 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+        }
+        cx.stroke();
+      }
+      blob(C, C, R * 0.42, "255,240,255", 0.95);
     }
 
-    glow(C, C, 38, "255,210,160", 1);
-    glow(C, C, 17, "255,255,245", 1);
-    cx.restore();
+    cx.globalCompositeOperation = "source-over";
+    const v = cx.createRadialGradient(C, C, R * 0.55, C, C, R);
+    v.addColorStop(0, "rgba(5,3,10,0)"); v.addColorStop(1, "rgba(5,3,10,0.7)");
+    cx.fillStyle = v; cx.fillRect(0, 0, U, U);
+    const h = cx.createRadialGradient(C - R * 0.38, C - R * 0.42, 0, C - R * 0.38, C - R * 0.42, R * 0.55);
+    h.addColorStop(0, "rgba(255,255,255,0.32)"); h.addColorStop(1, "rgba(255,255,255,0)");
+    cx.fillStyle = h; cx.fillRect(0, 0, U, U);
     cx.restore();
 
-    cx.save();
-    for (let i = 0; i < 4; i++) {
-      const p = (t*.19+i/4)%1;
-      cx.globalAlpha = (1-p)*.75;
-      cx.beginPath();
-      cx.arc(C, C, R+8+p*85, 0, TAU);
-      cx.strokeStyle = "#ff3b27";
-      cx.lineWidth = 2.5;
-      cx.shadowColor = "#ff291a";
-      cx.shadowBlur = 20;
-      cx.stroke();
-    }
-    cx.restore();
+    cx.strokeStyle = "rgba(" + pal[0] + ",0.65)"; cx.lineWidth = 2;
+    cx.shadowColor = "rgba(" + pal[0] + ",1)"; cx.shadowBlur = 16;
+    cx.beginPath(); cx.arc(C, C, R, 0, TAU); cx.stroke();
     cx.shadowBlur = 0;
-  }
 
-  function drawAnime() {
-    cx.save();
-    cx.beginPath();
-    cx.arc(C, C, R, 0, TAU);
-    cx.clip();
-
-    const bg = cx.createRadialGradient(C-15, C-20, 2, C, C, R);
-    bg.addColorStop(0, "#ffffff");
-    bg.addColorStop(.09, "#ffd9ff");
-    bg.addColorStop(.25, "#e45aff");
-    bg.addColorStop(.55, "#68178d");
-    bg.addColorStop(1, "#090313");
-
-    cx.fillStyle = bg;
-    cx.fillRect(0, 0, U, U);
-    glow(C, C, R, "220,60,255", .65);
-    glow(C-20, C-30, 85, "255,130,255", .65);
-
-    cx.save();
-    cx.globalCompositeOperation = "lighter";
-
-    for (let layer = 0; layer < 9; layer++) {
-      cx.beginPath();
-
-      for (let i = 0; i <= 450; i++) {
-        const a = i/450*TAU*3;
-        const r = 12+i/450*R*.85;
-        const x = C+Math.cos(a+t*(.7+layer*.09)+layer*.7)*r;
-        const y = C+Math.sin(a*1.12-t*(.5+layer*.06)+layer)*r*.72;
-        i === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+    if (theme === "obsidian-red") {
+      cx.strokeStyle = "rgb(" + pal[0] + ")"; cx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        const p = ((t * 22 + k * 30) % 90) / 90;
+        cx.globalAlpha = (1 - p) * 0.55 * (0.3 + amp);
+        cx.beginPath(); cx.arc(C, C, R + 4 + p * 70, 0, TAU); cx.stroke();
       }
-
-      cx.strokeStyle = layer%2
-        ? "rgba(255,140,255,.48)"
-        : "rgba(170,130,255,.45)";
-      cx.lineWidth = 1.5;
-      cx.stroke();
-    }
-
-    glow(C, C, 85, "255,80,255", .65);
-    glow(C, C, 48, "255,190,255", .9);
-    glow(C, C, 22, "255,255,255", 1);
-    cx.restore();
-    cx.restore();
-
-    cx.save();
-    for (let layer = 0; layer < 4; layer++) {
-      cx.beginPath();
-
-      for (let i = 0; i <= 300; i++) {
-        const a = i/300*TAU;
-        const r = R+12+layer*5
-          +Math.sin(a*6+t*2+layer)*7
-          +Math.sin(a*11-t*1.5)*3;
-        const x = C+Math.cos(a)*r;
-        const y = C+Math.sin(a)*r;
-        i === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+    } else if (theme === "cosmic") {
+      cx.lineWidth = 1.2; cx.strokeStyle = "rgba(120,235,240,0.65)";
+      cx.shadowColor = "#6ee7f0"; cx.shadowBlur = 8;
+      [[-0.14, 0.2], [0.1, 0.26], [-0.02, 0.15]].forEach((o, k) => {
+        cx.save(); cx.translate(C, C); cx.rotate(o[0]);
+        cx.globalAlpha = 0.8 - k * 0.2;
+        cx.beginPath(); cx.ellipse(0, 0, R * (1.5 + k * 0.1), R * o[1], 0, 0, TAU); cx.stroke();
+        cx.restore();
+      });
+      cx.shadowBlur = 0;
+    } else {
+      cx.strokeStyle = "#ff8fe6"; cx.lineWidth = 1.8; cx.globalAlpha = 0.95;
+      cx.shadowColor = "#ff7be0"; cx.shadowBlur = 10;
+      for (let j = 0; j < 2; j++) {
+        cx.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const a = (i / 200) * TAU;
+          const r = R + 14 + j * 6 + amp * 24 * Math.abs(Math.sin(a * 6 + t * 3 + j) * Math.sin(a * 2.3 - t * 1.4));
+          const x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+          i === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
+        }
+        cx.closePath(); cx.stroke();
       }
-
-      cx.closePath();
-      cx.strokeStyle = layer%2
-        ? "rgba(255,130,255,.65)"
-        : "rgba(255,190,255,.95)";
-      cx.lineWidth = 2;
-      cx.shadowColor = "#ff66ed";
-      cx.shadowBlur = 22;
-      cx.stroke();
-    }
-    cx.restore();
-
-    while (petals.length < 65) {
-      petals.push({
-        x: Math.random()*U,
-        y: Math.random()*U,
-        vx: (Math.random()-.5)*.8,
-        vy: .5+Math.random()*1.1,
-        r: Math.random()*6,
-        size: 4+Math.random()*6,
-        color: Math.random()>.5 ? "#ff9be8" : "#ffd4f5"
+      cx.shadowBlur = 0;
+      while (petals.length < 60) {
+        petals.push({ x: Math.random() * U, y: Math.random() * U, vy: 0.5 + Math.random() * 1.1,
+          vx: (Math.random() - 0.5) * 0.6, r: Math.random() * 6, s: 4 + Math.random() * 5,
+          c: Math.random() > 0.5 ? "#ff9be8" : "#ffd3f3" });
+      }
+      petals.forEach((q) => {
+        q.y += q.vy; q.x += q.vx + Math.sin(t + q.r) * 0.5; q.r += 0.035;
+        if (q.y > U + 12) { q.y = -12; q.x = Math.random() * U; }
+        cx.globalAlpha = 0.85; cx.fillStyle = q.c;
+        cx.save(); cx.translate(q.x, q.y); cx.rotate(q.r);
+        cx.beginPath(); cx.ellipse(0, 0, q.s * 1.7, q.s, 0, 0, TAU); cx.fill();
+        cx.restore();
       });
     }
-
-    cx.save();
-    petals.forEach((p) => {
-      p.x += p.vx+Math.sin(t+p.r)*.4;
-      p.y += p.vy;
-      p.r += .035;
-      if (p.y > U+15) {
-        p.y = -15;
-        p.x = Math.random()*U;
-      }
-
-      cx.save();
-      cx.translate(p.x, p.y);
-      cx.rotate(p.r);
-      cx.fillStyle = p.color;
-      cx.globalAlpha = .85;
-      cx.beginPath();
-      cx.ellipse(0, 0, p.size*1.7, p.size, 0, 0, TAU);
-      cx.fill();
-      cx.restore();
-    });
-    cx.restore();
+    cx.globalAlpha = 1;
   }
 
-  function drawFx(theme) {
+  function draw() {
+    cx.setTransform(1156 / U, 0, 0, 1156 / U, 0, 0);
     cx.clearRect(0, 0, U, U);
-
-    if (theme === "cosmic") drawCosmic();
-    else if (theme === "obsidian-red") drawRed();
-    else drawAnime();
-
-    cx.save();
-    cx.beginPath();
-    cx.arc(C, C, R, 0, TAU);
-    cx.strokeStyle = theme === "cosmic"
-      ? "rgba(100,210,255,.9)"
-      : theme === "obsidian-red"
-        ? "rgba(255,65,45,.9)"
-        : "rgba(240,130,255,.9)";
-    cx.lineWidth = 2.5;
-    cx.shadowBlur = 22+amp*20;
-    cx.stroke();
-    cx.restore();
+    const theme = document.body.dataset.theme || "anime";
+    const pal = PAL[theme] || PAL.anime;
+    drawFx(theme, pal);
   }
 
-  function animate() {
-    if (!overlay || overlay.hidden) {
-      animationId = 0;
-      return;
+  function frame() {
+    if (!isOpen) { raf = 0; return; }
+    t += 0.03;
+    const noise = 0.6 + 0.4 * Math.abs(Math.sin(t * 2.3) * Math.cos(t * 1.1));
+    amp += (target() * noise - amp) * 0.1;
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------- Голосовой диалог ---------- */
+  function listen() {
+    if (!isOpen || muted || busy) return;
+    if (!SR) { say("Голосовой ввод не поддерживается этим браузером"); closeVoice(); return; }
+    try {
+      rec = new SR();
+      rec.lang = "ru-RU";
+      rec.interimResults = false;
+      rec.onresult = (e) => handle(e.results[0][0].transcript);
+      rec.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          say("Нет доступа к микрофону. Разрешите его в настройках браузера.");
+          closeVoice();
+        }
+      };
+      rec.onend = () => {
+        rec = null;
+        if (isOpen && !muted && !busy) setTimeout(listen, 350);
+      };
+      rec.start();
+      setState("listen", "Слушаю вас…", "Говорите, я отвечу");
+    } catch (err) { /* повторим позже */ }
+  }
+
+  async function handle(text) {
+    busy = true;
+    setState("think", "Думаю…", text);
+    const before = activeChat() ? activeChat().messages.length : 0;
+    await sendMessage(text);
+    const chat = activeChat();
+    const last = chat && chat.messages[chat.messages.length - 1];
+    if (isOpen && chat && chat.messages.length === before + 2 && last.role === "assistant") {
+      speak(last.text);
+    } else {
+      busy = false;
+      if (isOpen) listen();
     }
-
-    t += .016;
-
-    const target = listening ? .75 : speaking ? .9 : waitingReply ? .35 : .12;
-    amp += (target-amp)*.08;
-
-    drawFx(currentTheme());
-
-    animationId = requestAnimationFrame(animate);
   }
 
-  /* Кнопка голосового режима */
-  const voiceButton = $("voiceButton");
-  if (voiceButton) {
-    voiceButton.onclick = (event) => {
-      event?.preventDefault?.();
-      openVoice();
-    };
+  function speak(text) {
+    if (!("speechSynthesis" in window)) { busy = false; listen(); return; }
+    speechSynthesis.cancel();
+    const clean = text.replace(/[*_`#]/g, "");
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = "ru-RU";
+    u.onend = u.onerror = () => { busy = false; if (isOpen) listen(); };
+    setState("speak", "Отвечаю…", clean);
+    speechSynthesis.speak(u);
   }
 
-  console.log("FLAMI Voice V6 loaded");
+  function openVoice() {
+    const nav = document.querySelector(".bottom-nav");
+    ov.style.bottom = (nav ? nav.offsetHeight : 64) + "px";
+    isOpen = true; muted = false; busy = false;
+    $("vMute").classList.remove("off");
+    ov.hidden = false;
+    if (!raf) raf = requestAnimationFrame(frame);
+    listen();
+  }
+
+  function closeVoice() {
+    isOpen = false; muted = false; busy = false;
+    if (rec) { rec.onend = null; try { rec.abort(); } catch (e) {} rec = null; }
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    ov.hidden = true;
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest('[data-action="voice"]');
+    if (!btn) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    openVoice();
+  }, true);
+
+  $("vBack").onclick = closeVoice;
+  $("vEnd").onclick = closeVoice;
+
+  $("vStop").onclick = () => {
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    if (busy && ov.dataset.state === "speak") { busy = false; listen(); }
+  };
+
+  $("vMute").onclick = () => {
+    muted = !muted;
+    $("vMute").classList.toggle("off", muted);
+    if (muted) {
+      if (rec) { rec.onend = null; try { rec.abort(); } catch (e) {} rec = null; }
+      setState("mute", "Микрофон выключен", "Нажмите на кнопку микрофона, чтобы включить");
+    } else {
+      listen();
+    }
+  };
 })();
-    
+      
