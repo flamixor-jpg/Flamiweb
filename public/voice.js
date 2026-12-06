@@ -108,18 +108,14 @@
       const g = cx.createRadialGradient(C, C, 0, C, C, R);
       g.addColorStop(0, "rgba(40,70,140,0.55)"); g.addColorStop(1, "rgba(10,8,30,1)");
       cx.fillStyle = g; cx.fillRect(0, 0, U, U);
-      cx.lineWidth = 0.9;
-      const sz = R * 0.8 * (0.9 + amp * 0.25);
-      for (let k = 0; k < 28; k++) {
-        const ph = (k / 28) * TAU;
-        cx.strokeStyle = k % 2 ? "rgba(90,230,235,0.6)" : "rgba(190,115,255,0.6)";
+      blob(C, C, R * 0.55, "110,170,255", 0.22);
+      cx.lineWidth = 1;
+      const rr = R * 0.9 * (0.94 + amp * 0.12);
+      for (let k = 0; k < 30; k++) {
+        const f = k / 30;
+        cx.strokeStyle = k % 2 ? "rgba(90,230,235,0.5)" : "rgba(190,115,255,0.5)";
         cx.beginPath();
-        for (let i = 0; i <= 120; i++) {
-          const th = (i / 120) * TAU;
-          const x = C + Math.sin(3 * th + ph + t * 0.5) * sz;
-          const y = C + Math.sin(2 * th + t * 0.6 + ph * 0.5) * sz * 0.92;
-          i === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
-        }
+        cx.ellipse(C, C, rr, rr * Math.abs(Math.cos(f * Math.PI + t * 0.5)) + 2, f * Math.PI + t * 0.25, 0, TAU);
         cx.stroke();
       }
     } else {
@@ -318,4 +314,4 @@
     }
   };
 })();
-                     
+    
