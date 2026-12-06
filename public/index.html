@@ -8,6 +8,7 @@
   <title>FLAMI AI 1.0</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/themes.css">
+  <link rel="stylesheet" href="/home.css">
 </head>
 <body>
   <div class="app-shell">
@@ -40,9 +41,21 @@
       <section class="conversation" id="conversation">
         <div class="welcome" id="welcome">
           <div class="welcome-symbol"><span>F</span><i></i></div>
-          <div class="eyebrow">ВАШ ИНТЕЛЛЕКТУАЛЬНЫЙ ПОМОЩНИК</div>
-          <h1>Приветствую вас<span class="accent">.</span></h1>
-          <p>Чем могу помочь сегодня?</p>
+          <h1>Привет<span class="accent">!</span></h1>
+          <p>Чем могу помочь?</p>
+          <div class="model-chip" id="modelChip">Модель: проверка…</div>
+
+          <div class="func-grid">
+            <button class="func-btn" data-action="chat"><span class="ic">💬</span><span><b>Чат</b><small>Общайся со мной</small></span></button>
+            <button class="func-btn" data-action="soon" data-name="Создание изображений"><span class="ic">🖼</span><span><b>Создать изображение</b></span></button>
+            <button class="func-btn" data-action="soon" data-name="Поиск в интернете"><span class="ic">🌐</span><span><b>Поиск в интернете</b></span></button>
+            <button class="func-btn" data-action="soon" data-name="FLAMI LAB"><span class="ic">🧪</span><span><b>FLAMI LAB</b></span></button>
+            <button class="func-btn" data-action="soon" data-name="Работа с файлами"><span class="ic">📁</span><span><b>Файлы</b></span></button>
+            <button class="func-btn" data-action="voice"><span class="ic">🎙</span><span><b>Голосовой режим</b></span></button>
+          </div>
+
+          <button class="premium-card" data-action="soon" data-name="Premium"><span class="ic">👑</span><span><b>Премиум</b><small>Больше возможностей</small></span><i>›</i></button>
+
           <div class="suggestions">
             <button class="suggestion" data-prompt="Объясни сложную тему простыми словами."><span>✦</span><b>Объяснить тему</b><small>Разберёмся шаг за шагом</small></button>
             <button class="suggestion" data-prompt="Помоги придумать идею для проекта."><span>⌘</span><b>Придумать идею</b><small>От идеи до плана действий</small></button>
@@ -57,6 +70,7 @@
           <textarea id="messageInput" rows="1" placeholder="Напишите сообщение FLAMI…" aria-label="Сообщение"></textarea>
           <div class="composer-tools">
             <div class="tool-group">
+              <button class="tool-btn" id="attachButton" data-action="soon" data-name="Прикрепление файлов" title="Прикрепить файл" aria-label="Прикрепить файл">📎</button>
               <button class="tool-btn" id="voiceButton" title="Голосовой ввод" aria-label="Голосовой ввод">🎙</button>
               <span class="tool-hint" id="voiceHint">Голосовой ввод</span>
             </div>
@@ -68,6 +82,13 @@
         </div>
         <div class="disclaimer">FLAMI AI может ошибаться. Проверяйте важную информацию.</div>
       </footer>
+
+      <nav class="bottom-nav" aria-label="Главное меню">
+        <button class="nav-btn active" data-nav="home"><span class="ni">🏠</span>Главная</button>
+        <button class="nav-btn" data-nav="history"><span class="ni">🕘</span>История</button>
+        <button class="nav-btn" data-nav="premium"><span class="ni">👑</span>Премиум</button>
+        <button class="nav-btn" data-nav="settings"><span class="ni">⚙</span>Настройки</button>
+      </nav>
     </main>
   </div>
 
@@ -76,11 +97,12 @@
       <div class="modal-head"><div><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2 id="settingsTitle">Настройки</h2></div><button class="icon-btn" id="closeSettings" aria-label="Закрыть">×</button></div>
       <label class="setting-row"><span><b>Тема оформления</b><small>Выберите внешний вид FLAMI</small></span><select id="themeSelect"><option value="anime">Anime</option><option value="obsidian-red">Obsidian</option><option value="cosmic">Cosmic</option></select></label>
       <label class="setting-row"><span><b>Озвучивать ответы</b><small>Читать ответы вслух после получения</small></span><input type="checkbox" id="speakToggle"></label>
-      <div class="setting-note">Ключ Gemini хранится только в серверном файле .env. Не отправляйте его другим людям и не вставляйте в код сайта.</div>
+      <div class="setting-note">Ключ Gemini хранится только в настройках сервера (Cloudflare). Не отправляйте его другим людям и не вставляйте в код сайта.</div>
       <button class="primary-btn" id="doneSettings">Готово</button>
     </section>
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="/app.js"></script>
+  <script src="/home.js"></script>
 </body>
 </html>
