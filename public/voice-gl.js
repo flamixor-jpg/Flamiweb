@@ -50,27 +50,29 @@ void main(){
  if(d<R){
   float z=sqrt(R*R-d*d); vec3 n=vec3(p,z)/R;
   vec3 acc=vec3(0.); float tr=1.; float dz=2.*z/R/uSteps;
-  float lw=(th>.5&&th<1.5)?1.6:.7;
+  float lw=(th>.5&&th<1.5)?2.8:.9;
   for(int i=0;i<16;i++){
    if(float(i)>=uSteps)break;
-   vec3 q=vec3(p/R,z/R-(float(i)+.5)*dz);
+   vec3 q=vec3(p/R+n.xy*(1.-n.z)*.18,z/R-(float(i)+.5)*dz);
    float w=length(q);
    q=rotY(q,t*sp*.4);
    vec3 fl=q*2.4+vec3(0.,t*.35*sp,t*.25);
-   float f1=pow(rdg(vn(fl)),11.);
-   float f2=pow(rdg(vn(fl*2.2+vec3(5.,1.,3.))),16.);
+   float f1=pow(rdg(vn(fl)),20.);
+   float f2=pow(rdg(vn(fl*2.2+vec3(5.,1.,3.))),28.);
    float lg=pow(rdg(vn(q*3.+vec3(0.,0.,floor(t*9.)*1.7))),36.)*(1.-w)*lw;
-   vec3 em=(c1*f1*1.2+c3*f2*.7+c3*lg*2.2+c2*.18)*(.35+uAmp)*(1.-.5*w);
+   vec3 em=(c1*f1*2.2+c3*f2*1.1+c3*lg*3.2+c2*.1)*(.3+uAmp)*(1.-.6*w);
    acc+=em*tr*dz*1.6;
    tr*=exp(-dz*.9);
   }
   float core=exp(-d*d/(R*R*.07))*(.65+uAmp*.6);
-  vec3 b=mix(vec3(.01,.006,.02),c2*.3,pow(n.z,1.4)*.7)+acc+mix(c1,c3,.6)*core;
-  float s1=pow(rdg(fbm(rotY(n,t*sp*.3)*4.+vec3(0.,t*.15,0.))),14.);
-  float s2=pow(rdg(fbm(rotY(n,-t*sp*.2)*7.+9.)),18.);
-  b+=c1*s1*(.8+uAmp)+c3*s2*.6;
+  vec3 b=mix(vec3(.004,.002,.01),c2*.16,pow(n.z,1.6)*.7)+acc+mix(c1,c3,.6)*core*.8;
+  float s1=pow(rdg(fbm(rotY(n,t*sp*.3)*4.+vec3(0.,t*.15,0.))),26.);
+  float s2=pow(rdg(fbm(rotY(n,-t*sp*.2)*7.+9.)),30.);
+  float k2=d/(R*.82);
+  if(k2<1.){vec3 n2=vec3(p/(R*.82),sqrt(1.-k2*k2));float s3=pow(rdg(fbm(rotY(n2,-t*sp*.35)*5.+vec3(3.,0.,t*.2))),24.);b+=c2*s3*1.6*(.6+uAmp)+c1*s3*.5;}
+  b+=c1*s1*(1.+uAmp)+c3*s2*.8;
   float fr=1.-n.z;
-  b+=c1*pow(fr,2.6)*1.1+c3*pow(fr,6.)*.8+c1*pow(max(-n.y,0.),3.)*.25*sqrt(n.z);
+  b+=c1*pow(fr,2.6)*1.+vec3(pow(fr,5.),pow(fr,6.),pow(fr,7.))*c3*1.1+c1*pow(max(-n.y,0.),3.)*.3*sqrt(n.z);
   b+=vec3(1.)*pow(max(dot(n,normalize(vec3(-.45,.55,.7))),0.),60.)*.7+c3*pow(max(dot(n,normalize(vec3(.6,-.4,.6))),0.),40.)*.35;
   col=b*uDim; a=1.;
  }
@@ -89,7 +91,7 @@ void main(){
   +mote(p,9.,th<.5?.7:(th<1.5?-.8:.1),.09,10.,tw,t)*.6
   +mote(p,15.,th<.5?1.2:(th<1.5?-1.3:.2),.065,20.,tw,t)*.4;
  col+=mix(c1,c3,.5)*m*e;
- col=1.-exp(-col*1.25);
+ col=max(pow(1.-exp(-col*1.35),vec3(1.12))+(h31(vec3(gl_FragCoord.xy,t*60.))-.5)*.012,0.);
  gl_FragColor=vec4(col,max(a,max(col.r,max(col.g,col.b))));
 }
 `;
