@@ -1,317 +1,409 @@
-/* FLAMI AI — голосовой режим (версия 3). Подключается после app.js и home.js */
-(function () {
-  const $ = (id) => document.getElementById(id);
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, isOpen = false, muted = false, busy = false, raf = 0;
 
-  const css = document.createElement("link");
-  css.rel = "stylesheet";
-  css.href = "/voice.css";
-  document.head.appendChild(css);
+/* ---------- FLAMI AI v4: ENERGY ORBS ---------- */
 
-  const ov = document.createElement("div");
-  ov.className = "voice-overlay";
-  ov.hidden = true;
-  ov.innerHTML =
-    '<div class="v-top"><div class="v-logo"><div class="brand-mark">F</div><div>FLAMI<em>AI</em></div></div>' +
-    '<button id="vBack" aria-label="Закрыть">✕</button></div>' +
-    '<h2 class="v-title">Голосовой режим</h2>' +
-    '<div class="v-stage"><div class="v-orb"></div><canvas id="vCanvas" width="1156" height="1156"></canvas></div>' +
-    '<p class="v-status" id="vTitle">Слушаю вас…</p><p class="v-sub" id="vSub">Говорите, я отвечу</p>' +
-    '<div class="v-bar">' +
-    '<button class="v-end" id="vEnd" aria-label="Завершить чат">📞</button>' +
-    '<button class="v-mic" id="vMute" aria-label="Микрофон">🎙</button>' +
-    '<button class="v-stop" id="vStop" aria-label="Прервать ответ">✕</button></div>';
-  document.body.appendChild(ov);
+const U = 578;
+const C = U / 2;
+const R = 116;
+const TAU = Math.PI * 2;
 
-  function say(text) {
-    const el = $("toast");
-    el.textContent = text;
-    el.classList.add("show");
-    setTimeout(() => el.classList.remove("show"), 2600);
+const PAL = {
+  anime: ["255,105,225", "190,65,255", "255,220,250"],
+  "obsidian-red": ["255,65,55", "255,155,65", "120,8,20"],
+  cosmic: ["105,150,255", "185,105,255", "80,230,245"]
+};
+
+let t = 0;
+let amp = 0;
+let petals = [];
+
+const hash = n => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+function target() {
+  const s = ov.dataset.state;
+  return s === "listen" ? 0.65 :
+         s === "speak" ? 1 :
+         s === "think" ? 0.3 : 0.08;
+}
+
+function glow(x, y, radius, color, alpha) {
+  const g = cx.createRadialGradient(
+    x, y, 0, x, y, radius
+  );
+  g.addColorStop(0, `rgba(${color},${alpha})`);
+  g.addColorStop(1, `rgba(${color},0)`);
+  cx.fillStyle = g;
+  cx.fillRect(
+    x-radius, y-radius,
+    radius*2, radius*2
+  );
+}
+
+/* Молнии с разветвлениями */
+
+function lightning(x, y, angle, length, depth, seed) {
+  let px = x;
+  let py = y;
+  let a = angle;
+  const points = [];
+
+  cx.beginPath();
+  cx.moveTo(x, y);
+
+  for (let i = 0; i < 9; i++) {
+    a += (hash(seed+i*3.7)-0.5)*0.65;
+
+    px += Math.cos(a)*length/9;
+    py += Math.sin(a)*length/9;
+
+    if (Math.hypot(px-C,py-C) > R*0.93) break;
+
+    cx.lineTo(px,py);
+    points.push([px,py,a,i]);
   }
 
-  function setState(state, title, sub) {
-    ov.dataset.state = state;
-    $("vTitle").textContent = title;
-    $("vSub").textContent = sub;
-  }
+  cx.stroke();
 
-  /* ---------- Эффекты (имитация, не реагируют на громкость) ---------- */
-  const cv = $("vCanvas"), cx = cv.getContext("2d");
-  const U = 578, C = U / 2, R = 116, TAU = 6.2832;
-  const PAL = {
-    anime: ["255,123,224", "170,40,200", "255,235,250"],
-    "obsidian-red": ["255,74,46", "255,160,60", "130,10,24"],
-    cosmic: ["106,141,255", "176,107,255", "70,50,190"]
-  };
-  let t = 0, amp = 0, petals = [];
-
-  const hash = (n) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
-  function target() {
-    const s = ov.dataset.state;
-    return s === "listen" ? 0.55 : s === "speak" ? 0.9 : s === "think" ? 0.25 : 0.05;
+  if (depth < 2) {
+    points.forEach(p => {
+      if (hash(seed+p[3]*9+depth) > 0.68) {
+        lightning(
+          p[0], p[1],
+          p[2]+(hash(seed+p[3])-0.5)*1.7,
+          length*0.48,
+          depth+1,
+          seed+p[3]*13
+        );
+      }
+    });
   }
-  function blob(x, y, r, rgb, a) {
-    const g = cx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, "rgba(" + rgb + "," + a + ")");
-    g.addColorStop(1, "rgba(" + rgb + ",0)");
-    cx.fillStyle = g;
-    cx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+}
 
-  function bolt(x, y, ang, len, d, seed) {
-    const pts = [];
-    cx.beginPath(); cx.moveTo(x, y);
-    let px = x, py = y;
-    for (let i = 1; i <= 7; i++) {
-      ang += (hash(seed + i * 3.1 + d * 17) - 0.5) * 0.9;
-      px += Math.cos(ang) * len / 7; py += Math.sin(ang) * len / 7;
-      if (Math.hypot(px - C, py - C) > R * 0.97) break;
-      cx.lineTo(px, py);
-      pts.push([px, py, ang, i]);
-    }
+/* ---------- COSMIC ---------- */
+
+function drawCosmic() {
+  cx.save();
+
+  cx.beginPath();
+  cx.arc(C,C,R,0,TAU);
+  cx.clip();
+
+  const bg = cx.createRadialGradient(
+    C-30,C-40,5,C,C,R
+  );
+
+  bg.addColorStop(0,"#243c85");
+  bg.addColorStop(0.45,"#101b46");
+  bg.addColorStop(1,"#030511");
+
+  cx.fillStyle=bg;
+  cx.fillRect(0,0,U,U);
+
+  glow(C,C,R*0.8,"110,150,255",0.35);
+  glow(C-35,C-45,R*0.45,"170,110,255",0.4);
+
+  /* Меридианы */
+
+  cx.lineWidth=1.2;
+  cx.shadowColor="#83eaff";
+  cx.shadowBlur=9;
+
+  for(let i=0;i<13;i++) {
+    const a=i*Math.PI/13+t*0.12;
+    const rx=R*Math.abs(Math.cos(a));
+
+    cx.strokeStyle=i%2
+      ? "rgba(100,230,255,0.55)"
+      : "rgba(190,120,255,0.55)";
+
+    cx.beginPath();
+    cx.ellipse(C,C,Math.max(2,rx),R,a,0,TAU);
     cx.stroke();
-    if (d < 2) {
-      pts.forEach((q) => {
-        if (hash(seed + q[3] * 5.7 + d) > 0.66) {
-          const sg = hash(seed + q[3]) > 0.5 ? 0.8 : -0.8;
-          cx.lineWidth = d === 0 ? 1.3 : 0.8;
-          bolt(q[0], q[1], q[2] + sg, len * 0.5, d + 1, seed * 1.7 + q[3]);
-        }
-      });
-    }
   }
 
-  function drawFx(theme, pal) {
-    const sp = 0.6 + amp * 1.6;
+  /* Широтные линии */
+
+  for(let i=-4;i<=4;i++) {
+    const y=i*R/5;
+    const w=Math.sqrt(Math.max(0,R*R-y*y));
+
+    cx.strokeStyle="rgba(130,190,255,0.42)";
+    cx.beginPath();
+    cx.ellipse(C,C+y,w,Math.max(2,8+Math.abs(y)*0.08),0,0,TAU);
+    cx.stroke();
+  }
+
+  /* Светящееся ядро */
+
+  glow(C-15,C-25,R*0.55,"100,170,255",0.38);
+  glow(C,C,R*0.3,"200,190,255",0.4);
+
+  cx.restore();
+
+  /* Орбиты за пределами сферы */
+
+  cx.save();
+  cx.translate(C,C);
+  cx.rotate(-0.12);
+
+  for(let i=0;i<3;i++) {
+    cx.beginPath();
+    cx.ellipse(
+      0,0,
+      R*(1.5+i*0.13),
+      R*(0.19+i*0.035),
+      0,0,TAU
+    );
+
+    cx.strokeStyle=i===1
+      ? "rgba(100,245,255,0.8)"
+      : "rgba(145,125,255,0.55)";
+
+    cx.lineWidth=1.8;
+    cx.shadowColor="#65eaff";
+    cx.shadowBlur=12;
+    cx.stroke();
+  }
+
+  cx.restore();
+  cx.shadowBlur=0;
+}
+
+/* ---------- OBSIDIAN RED ---------- */
+
+function drawRed() {
+  cx.save();
+
+  cx.beginPath();
+  cx.arc(C,C,R,0,TAU);
+  cx.clip();
+
+  const bg=cx.createRadialGradient(
+    C,C,2,C,C,R
+  );
+
+  bg.addColorStop(0,"#ff563d");
+  bg.addColorStop(0.12,"#781322");
+  bg.addColorStop(0.55,"#230811");
+  bg.addColorStop(1,"#050105");
+
+  cx.fillStyle=bg;
+  cx.fillRect(0,0,U,U);
+
+  glow(C,C,R,"255,30,20",0.35);
+
+  /* Электрические разряды */
+
+  const seed=Math.floor(t*4);
+
+  cx.lineCap="round";
+  cx.shadowColor="#ff3525";
+  cx.shadowBlur=18;
+
+  for(let i=0;i<11;i++) {
+    const a=i*TAU/11+Math.sin(t*0.4)*0.12;
+
+    cx.lineWidth=2.5;
+    cx.strokeStyle="rgba(255,95,65,0.95)";
+
+    lightning(
+      C,C,a,
+      R*(0.85+hash(seed+i)*0.3),
+      0,
+      seed*17+i*31
+    );
+  }
+
+  /* Яркое центральное ядро */
+
+  glow(C,C,48,"255,230,190",1);
+  glow(C,C,22,"255,255,245",1);
+
+  cx.restore();
+
+  /* Внешние энергетические кольца */
+
+  cx.save();
+
+  for(let i=0;i<3;i++) {
+    const p=((t*0.22+i/3)%1);
+    const radius=R+12+p*65;
+
+    cx.globalAlpha=(1-p)*0.7;
+
+    cx.strokeStyle="#ff3b28";
+    cx.lineWidth=2;
+    cx.shadowColor="#ff271a";
+    cx.shadowBlur=16;
+
+    cx.beginPath();
+    cx.arc(C,C,radius,0,TAU);
+    cx.stroke();
+  }
+
+  cx.restore();
+  cx.shadowBlur=0;
+}
+
+/* ---------- ANIME ---------- */
+
+function drawAnime() {
+  cx.save();
+
+  cx.beginPath();
+  cx.arc(C,C,R,0,TAU);
+  cx.clip();
+
+  const bg=cx.createRadialGradient(
+    C-25,C-35,3,C,C,R
+  );
+
+  bg.addColorStop(0,"#ffffff");
+  bg.addColorStop(0.12,"#f9baff");
+  bg.addColorStop(0.35,"#a82bce");
+  bg.addColorStop(0.72,"#38104f");
+  bg.addColorStop(1,"#080313");
+
+  cx.fillStyle=bg;
+  cx.fillRect(0,0,U,U);
+
+  glow(C,C,R,"255,65,235",0.5);
+  glow(C-25,C-30,R*0.65,"255,160,255",0.5);
+
+  /* Магические энергетические спирали */
+
+  cx.lineWidth=1.3;
+  cx.shadowColor="#ff8aff";
+  cx.shadowBlur=12;
+
+  for(let j=0;j<7;j++) {
+    cx.beginPath();
+
+    for(let i=0;i<=180;i++) {
+      const a=i/180*TAU*2.5;
+      const radius=15+i*0.48;
+
+      const x=C+Math.cos(a+t*(0.7+j*0.08)+j)*radius;
+      const y=C+Math.sin(a*1.15+t*(0.6+j*0.05))*radius*0.68;
+
+      if(i===0) cx.moveTo(x,y);
+      else cx.lineTo(x,y);
+    }
+
+    cx.strokeStyle=j%2
+      ? "rgba(255,190,255,0.5)"
+      : "rgba(140,100,255,0.5)";
+
+    cx.stroke();
+  }
+
+  glow(C,C,55,"255,225,255",1);
+  glow(C,C,23,"255,255,255",1);
+
+  cx.restore();
+
+  /* Волнистая магическая оболочка */
+
+  cx.save();
+
+  for(let j=0;j<3;j++) {
+    cx.beginPath();
+
+    for(let i=0;i<=240;i++) {
+      const a=i/240*TAU;
+      const radius=R+13+j*7+
+        Math.sin(a*6+t*2+j)*5+
+        Math.sin(a*3-t)*3;
+
+      const x=C+Math.cos(a)*radius;
+      const y=C+Math.sin(a)*radius;
+
+      if(i===0) cx.moveTo(x,y);
+      else cx.lineTo(x,y);
+    }
+
+    cx.closePath();
+    cx.strokeStyle=j===0
+      ? "#ff91ed"
+      : "rgba(225,110,255,0.6)";
+
+    cx.lineWidth=2;
+    cx.shadowColor="#ff66ed";
+    cx.shadowBlur=18;
+    cx.stroke();
+  }
+
+  cx.restore();
+
+  /* Лепестки вокруг шара */
+
+  while(petals.length<48) {
+    petals.push({
+      x:Math.random()*U,
+      y:Math.random()*U,
+      vx:(Math.random()-0.5)*0.7,
+      vy:0.5+Math.random()*1.1,
+      r:Math.random()*6,
+      size:4+Math.random()*5,
+      color:Math.random()>0.5
+        ? "#ff9be8"
+        : "#ffd4f5"
+    });
+  }
+
+  cx.save();
+
+  petals.forEach(p=>{
+    p.x+=p.vx+Math.sin(t+p.r)*0.4;
+    p.y+=p.vy;
+    p.r+=0.035;
+
+    if(p.y>U+15) {
+      p.y=-15;
+      p.x=Math.random()*U;
+    }
+
+    if(p.x>U+15) p.x=-15;
+    if(p.x<-15) p.x=U+15;
+
     cx.save();
-    cx.beginPath(); cx.arc(C, C, R, 0, TAU); cx.clip();
-    cx.fillStyle = "#05030a"; cx.fillRect(0, 0, U, U);
-    cx.globalCompositeOperation = "lighter";
-    cx.lineCap = "round";
+    cx.translate(p.x,p.y);
+    cx.rotate(p.r);
+    cx.globalAlpha=0.85;
+    cx.fillStyle=p.color;
 
-    if (theme === "obsidian-red") {
-      const g = cx.createRadialGradient(C, C, 0, C, C, R);
-      g.addColorStop(0, "rgba(130,10,22,0.6)"); g.addColorStop(1, "rgba(12,2,6,1)");
-      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
-      const seed = Math.floor(t * 8), n = 7 + Math.round(amp * 6);
-      cx.shadowColor = "#ff2a2a"; cx.shadowBlur = 10;
-      for (let k = 0; k < n; k++) {
-        cx.lineWidth = 2.2;
-        cx.strokeStyle = "rgba(255," + Math.round(70 + hash(seed + k) * 90) + ",70," + (0.55 + amp * 0.4) + ")";
-        bolt(C, C, (k / n) * TAU + hash(seed + k) * 0.5, R * 0.98, 0, seed * 13 + k);
-      }
-      cx.shadowBlur = 0;
-      blob(C, C, R * 0.3, "255,200,170", 0.9);
-    } else if (theme === "cosmic") {
-      const g = cx.createRadialGradient(C, C, 0, C, C, R);
-      g.addColorStop(0, "rgba(40,70,140,0.55)"); g.addColorStop(1, "rgba(10,8,30,1)");
-      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
-      blob(C, C, R * 0.55, "110,170,255", 0.22);
-      cx.lineWidth = 1;
-      const rr = R * 0.9 * (0.94 + amp * 0.12);
-      for (let k = 0; k < 30; k++) {
-        const f = k / 30;
-        cx.strokeStyle = k % 2 ? "rgba(90,230,235,0.5)" : "rgba(190,115,255,0.5)";
-        cx.beginPath();
-        cx.ellipse(C, C, rr, rr * Math.abs(Math.cos(f * Math.PI + t * 0.5)) + 2, f * Math.PI + t * 0.25, 0, TAU);
-        cx.stroke();
-      }
-    } else {
-      const g = cx.createRadialGradient(C, C, 0, C, C, R);
-      g.addColorStop(0, "rgba(120,30,140,0.55)"); g.addColorStop(1, "rgba(14,4,22,1)");
-      cx.fillStyle = g; cx.fillRect(0, 0, U, U);
-      for (let i = 0; i < 6; i++) {
-        const a = t * sp * (0.5 + i * 0.13) + i * 1.7, rad = R * 0.4 * (0.6 + 0.4 * Math.sin(t * 0.7 + i));
-        blob(C + Math.cos(a) * rad, C + Math.sin(a * 1.1) * rad, R * 0.6, pal[i % 3], 0.45 + amp * 0.3);
-      }
-      cx.lineWidth = 1.1;
-      for (let k = 0; k < 26; k++) {
-        const base = (k / 26) * TAU;
-        cx.strokeStyle = "rgba(255,225,250," + (0.3 + amp * 0.4) + ")";
-        cx.beginPath();
-        for (let r = 2; r <= R; r += 4) {
-          const a = base + Math.sin(r * 0.05 + t * sp + k) * 0.55;
-          const x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
-          r === 2 ? cx.moveTo(x, y) : cx.lineTo(x, y);
-        }
-        cx.stroke();
-      }
-      blob(C, C, R * 0.42, "255,240,255", 0.95);
-    }
+    cx.beginPath();
+    cx.ellipse(0,0,p.size*1.6,p.size,0,0,TAU);
+    cx.fill();
 
-    cx.globalCompositeOperation = "source-over";
-    const v = cx.createRadialGradient(C, C, R * 0.55, C, C, R);
-    v.addColorStop(0, "rgba(5,3,10,0)"); v.addColorStop(1, "rgba(5,3,10,0.7)");
-    cx.fillStyle = v; cx.fillRect(0, 0, U, U);
-    const h = cx.createRadialGradient(C - R * 0.38, C - R * 0.42, 0, C - R * 0.38, C - R * 0.42, R * 0.55);
-    h.addColorStop(0, "rgba(255,255,255,0.32)"); h.addColorStop(1, "rgba(255,255,255,0)");
-    cx.fillStyle = h; cx.fillRect(0, 0, U, U);
     cx.restore();
+  });
 
-    cx.strokeStyle = "rgba(" + pal[0] + ",0.65)"; cx.lineWidth = 2;
-    cx.shadowColor = "rgba(" + pal[0] + ",1)"; cx.shadowBlur = 16;
-    cx.beginPath(); cx.arc(C, C, R, 0, TAU); cx.stroke();
-    cx.shadowBlur = 0;
+  cx.restore();
+}
 
-    if (theme === "obsidian-red") {
-      cx.strokeStyle = "rgb(" + pal[0] + ")"; cx.lineWidth = 2;
-      for (let k = 0; k < 3; k++) {
-        const p = ((t * 22 + k * 30) % 90) / 90;
-        cx.globalAlpha = (1 - p) * 0.55 * (0.3 + amp);
-        cx.beginPath(); cx.arc(C, C, R + 4 + p * 70, 0, TAU); cx.stroke();
-      }
-    } else if (theme === "cosmic") {
-      cx.lineWidth = 1.2; cx.strokeStyle = "rgba(120,235,240,0.65)";
-      cx.shadowColor = "#6ee7f0"; cx.shadowBlur = 8;
-      [[-0.14, 0.2], [0.1, 0.26], [-0.02, 0.15]].forEach((o, k) => {
-        cx.save(); cx.translate(C, C); cx.rotate(o[0]);
-        cx.globalAlpha = 0.8 - k * 0.2;
-        cx.beginPath(); cx.ellipse(0, 0, R * (1.5 + k * 0.1), R * o[1], 0, 0, TAU); cx.stroke();
-        cx.restore();
-      });
-      cx.shadowBlur = 0;
-    } else {
-      cx.strokeStyle = "#ff8fe6"; cx.lineWidth = 1.8; cx.globalAlpha = 0.95;
-      cx.shadowColor = "#ff7be0"; cx.shadowBlur = 10;
-      for (let j = 0; j < 2; j++) {
-        cx.beginPath();
-        for (let i = 0; i <= 200; i++) {
-          const a = (i / 200) * TAU;
-          const r = R + 14 + j * 6 + amp * 24 * Math.abs(Math.sin(a * 6 + t * 3 + j) * Math.sin(a * 2.3 - t * 1.4));
-          const x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
-          i === 0 ? cx.moveTo(x, y) : cx.lineTo(x, y);
-        }
-        cx.closePath(); cx.stroke();
-      }
-      cx.shadowBlur = 0;
-      while (petals.length < 60) {
-        petals.push({ x: Math.random() * U, y: Math.random() * U, vy: 0.5 + Math.random() * 1.1,
-          vx: (Math.random() - 0.5) * 0.6, r: Math.random() * 6, s: 4 + Math.random() * 5,
-          c: Math.random() > 0.5 ? "#ff9be8" : "#ffd3f3" });
-      }
-      petals.forEach((q) => {
-        q.y += q.vy; q.x += q.vx + Math.sin(t + q.r) * 0.5; q.r += 0.035;
-        if (q.y > U + 12) { q.y = -12; q.x = Math.random() * U; }
-        cx.globalAlpha = 0.85; cx.fillStyle = q.c;
-        cx.save(); cx.translate(q.x, q.y); cx.rotate(q.r);
-        cx.beginPath(); cx.ellipse(0, 0, q.s * 1.7, q.s, 0, 0, TAU); cx.fill();
-        cx.restore();
-      });
-    }
-    cx.globalAlpha = 1;
-  }
+/* ---------- ОБЩИЙ РЕНДЕР ---------- */
 
-  function draw() {
-    cx.setTransform(1156 / U, 0, 0, 1156 / U, 0, 0);
-    cx.clearRect(0, 0, U, U);
-    const theme = document.body.dataset.theme || "anime";
-    const pal = PAL[theme] || PAL.anime;
-    drawFx(theme, pal);
-  }
+function drawFx(theme,pal) {
+  cx.clearRect(0,0,U,U);
 
-  function frame() {
-    if (!isOpen) { raf = 0; return; }
-    t += 0.03;
-    const noise = 0.6 + 0.4 * Math.abs(Math.sin(t * 2.3) * Math.cos(t * 1.1));
-    amp += (target() * noise - amp) * 0.1;
-    draw();
-    raf = requestAnimationFrame(frame);
-  }
+  if(theme==="cosmic") drawCosmic();
+  else if(theme==="obsidian-red") drawRed();
+  else drawAnime();
 
-  /* ---------- Голосовой диалог ---------- */
-  function listen() {
-    if (!isOpen || muted || busy) return;
-    if (!SR) { say("Голосовой ввод не поддерживается этим браузером"); closeVoice(); return; }
-    try {
-      rec = new SR();
-      rec.lang = "ru-RU";
-      rec.interimResults = false;
-      rec.onresult = (e) => handle(e.results[0][0].transcript);
-      rec.onerror = (e) => {
-        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-          say("Нет доступа к микрофону. Разрешите его в настройках браузера.");
-          closeVoice();
-        }
-      };
-      rec.onend = () => {
-        rec = null;
-        if (isOpen && !muted && !busy) setTimeout(listen, 350);
-      };
-      rec.start();
-      setState("listen", "Слушаю вас…", "Говорите, я отвечу");
-    } catch (err) { /* повторим позже */ }
-  }
+  /* Внешнее свечение */
 
-  async function handle(text) {
-    busy = true;
-    setState("think", "Думаю…", text);
-    const before = activeChat() ? activeChat().messages.length : 0;
-    await sendMessage(text);
-    const chat = activeChat();
-    const last = chat && chat.messages[chat.messages.length - 1];
-    if (isOpen && chat && chat.messages.length === before + 2 && last.role === "assistant") {
-      speak(last.text);
-    } else {
-      busy = false;
-      if (isOpen) listen();
-    }
-  }
+  cx.save();
+  cx.beginPath();
+  cx.arc(C,C,R,0,TAU);
 
-  function speak(text) {
-    if (!("speechSynthesis" in window)) { busy = false; listen(); return; }
-    speechSynthesis.cancel();
-    const clean = text.replace(/[*_`#]/g, "");
-    const u = new SpeechSynthesisUtterance(clean);
-    u.lang = "ru-RU";
-    u.onend = u.onerror = () => { busy = false; if (isOpen) listen(); };
-    setState("speak", "Отвечаю…", clean);
-    speechSynthesis.speak(u);
-  }
+  cx.strokeStyle=`rgba(${pal[0]},0.8)`;
+  cx.lineWidth=2;
+  cx.shadowColor=`rgb(${pal[0]})`;
+  cx.shadowBlur=20+amp*18;
+  cx.stroke();
 
-  function openVoice() {
-    const nav = document.querySelector(".bottom-nav");
-    ov.style.bottom = (nav ? nav.offsetHeight : 64) + "px";
-    isOpen = true; muted = false; busy = false;
-    $("vMute").classList.remove("off");
-    ov.hidden = false;
-    if (!raf) raf = requestAnimationFrame(frame);
-    listen();
-  }
-
-  function closeVoice() {
-    isOpen = false; muted = false; busy = false;
-    if (rec) { rec.onend = null; try { rec.abort(); } catch (e) {} rec = null; }
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
-    ov.hidden = true;
-  }
-
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest('[data-action="voice"]');
-    if (!btn) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    openVoice();
-  }, true);
-
-  $("vBack").onclick = closeVoice;
-  $("vEnd").onclick = closeVoice;
-
-  $("vStop").onclick = () => {
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
-    if (busy && ov.dataset.state === "speak") { busy = false; listen(); }
-  };
-
-  $("vMute").onclick = () => {
-    muted = !muted;
-    $("vMute").classList.toggle("off", muted);
-    if (muted) {
-      if (rec) { rec.onend = null; try { rec.abort(); } catch (e) {} rec = null; }
-      setState("mute", "Микрофон выключен", "Нажмите на кнопку микрофона, чтобы включить");
-    } else {
-      listen();
-    }
-  };
-})();
-    
+  cx.restore();
+}
