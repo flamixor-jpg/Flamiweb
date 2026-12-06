@@ -34,3 +34,9 @@
 /* Высота страницы на телефоне: нижнее меню всегда на виду */
 .app-shell{min-height:100vh;min-height:100dvh}
 .main{height:100vh;height:100dvh}
+
+/* Плавное открытие голосового экрана */
+.voice-overlay:not([hidden]){animation:vIn .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes vIn{from{opacity:0;transform:scale(1.05)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.voice-overlay:not([hidden]){animation:none}}
+
