@@ -30,3 +30,7 @@
 .v-mic{width:72px;height:72px;font-size:30px;background:radial-gradient(circle at 40% 30%,#fff,var(--tacc,#c9b6ff));
   box-shadow:0 0 26px var(--tglow1,#a78bfa88);color:#1a0f2a!important}
 .v-mic.off{background:#3a3342;box-shadow:none;color:#ddd!important;opacity:.85}
+
+/* Высота страницы на телефоне: нижнее меню всегда на виду */
+.app-shell{min-height:100vh;min-height:100dvh}
+.main{height:100vh;height:100dvh}
