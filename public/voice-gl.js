@@ -70,7 +70,22 @@ void main(){
   float s2=pow(rdg(fbm(rotY(n,-t*sp*.2)*7.+9.)),30.);
   float k2=d/(R*.82);
   if(k2<1.){vec3 n2=vec3(p/(R*.82),sqrt(1.-k2*k2));float s3=pow(rdg(fbm(rotY(n2,-t*sp*.35)*5.+vec3(3.,0.,t*.2))),24.);b+=c2*s3*1.6*(.6+uAmp)+c1*s3*.5;}
-  b+=c1*s1*(1.+uAmp)+c3*s2*.8;
+  float lm=th<.5?.4:(th<1.5?.3:.55);
+  b+=(c1*s1*(1.+uAmp)+c3*s2*.8)*lm;
+  if(th<.5){
+   vec3 wq=rotY(n,t*sp*.2)*2.2;
+   float w1=fbm(wq+vec3(fbm(wq*1.6+t*.2)*1.6,0.,t*.15));
+   b+=mix(c2,c1,w1)*pow(w1,1.8)*1.8*(.6+uAmp)+c3*pow(w1,5.)*1.4;
+  }else if(th<1.5){
+   float bn=vn(vec3(cos(ang)*3.,sin(ang)*3.,floor(t*8.)*.9+d/R*4.));
+   float rb=pow(rdg(bn),80.)*(1.-d/R)*(1.+uAmp*2.);
+   b+=c3*rb*2.2+c1*rb*1.6;
+  }else{
+   vec3 gq=rotY(n,t*sp*.25);
+   float la=smoothstep(.965,1.,abs(sin(asin(clamp(gq.y,-1.,1.))*6.)));
+   float lo=smoothstep(.975,1.,abs(sin(atan(gq.z,gq.x)*4.)));
+   b+=c3*(la+lo)*.32*(.4+uAmp)*pow(n.z,.4);
+  }
   float fr=1.-n.z;
   b+=c1*pow(fr,2.6)*1.+vec3(pow(fr,5.),pow(fr,6.),pow(fr,7.))*c3*1.1+c1*pow(max(-n.y,0.),3.)*.3*sqrt(n.z);
   b+=vec3(1.)*pow(max(dot(n,normalize(vec3(-.45,.55,.7))),0.),60.)*.7+c3*pow(max(dot(n,normalize(vec3(.6,-.4,.6))),0.),40.)*.35;
@@ -118,9 +133,9 @@ void main(){
   ["uRes", "uTime", "uAmp", "uDim", "uIntro", "uOct", "uTheme", "uSteps"].forEach((n) => { U[n] = gl.getUniformLocation(pr, n); });
 
   window.flamiGL = { on: false };
-  const SC = [0.5, 0.75, 1], OCT = [3, 4, 5], STEPS = [7, 11, 16];
+  const SC = [0.6, 0.8, 1], OCT = [3, 4, 5], STEPS = [7, 11, 16];
   const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-  let q = weak ? 1 : 2, running = false, last = 0, acc = 0, n = 0, t0 = 0, dim = 1;
+  let q = 2, running = false, last = 0, acc = 0, n = 0, t0 = 0, dim = 1;
   const TH = { anime: 0, "obsidian-red": 1, cosmic: 2 };
 
   function frame(now) {
@@ -129,7 +144,7 @@ void main(){
     const dt = last ? now - last : 16;
     last = now; acc += dt; n++;
     if (n >= 45) { if (acc / n > 24 && q > 0) q--; acc = 0; n = 0; }
-    const w = Math.max(64, Math.round(cv.clientWidth * Math.min(window.devicePixelRatio || 1, 1.5) * SC[q]));
+    const w = Math.min(1600, Math.max(64, Math.round(cv.clientWidth * Math.min(window.devicePixelRatio || 1, 3) * SC[q])));
     if (cv.width !== w) { cv.width = cv.height = w; }
     gl.viewport(0, 0, cv.width, cv.height);
     const st = ov.dataset.state;
