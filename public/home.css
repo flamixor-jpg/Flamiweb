@@ -1,1 +1,50 @@
+/* FLAMI AI — главный экран, кнопки функций, Premium, нижнее меню */
+.welcome h1{margin:6px 0 4px}
+.welcome-symbol{width:54px;height:54px;margin-bottom:14px;border-radius:18px}
+.welcome-symbol span{font-size:28px}
+.welcome{padding:22px 0 24px}
+.model-chip{display:inline-block;margin-top:12px;padding:5px 12px;border:1px solid var(--border);border-radius:20px;font-size:11px;color:var(--muted)}
+
+.func-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:440px;margin:22px auto 0}
+.func-btn,.premium-card{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--border);border-radius:16px;
+  background:var(--tsurf,#1a1720cc);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:.2s}
+.func-btn{padding:12px;min-height:64px}
+.func-btn:hover,.premium-card:hover{border-color:var(--tacc,var(--accent));box-shadow:0 0 16px var(--tglow1,#a78bfa33)}
+.func-btn:active,.premium-card:active{transform:scale(.98)}
+.func-btn .ic,.premium-card .ic{font-size:22px;flex-shrink:0}
+.func-btn b,.premium-card b{display:block;font-size:13px;font-weight:600;line-height:1.25}
+.func-btn small,.premium-card small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+
+.premium-card{width:100%;max-width:440px;margin:10px auto 0;padding:13px 14px;min-height:60px;
+  border-color:var(--tacc,var(--accent));background:linear-gradient(110deg,var(--tsurf,#1a1720cc),#0a0612cc)}
+.premium-card span:nth-child(2){flex:1}
+.premium-card i{font-style:normal;font-size:24px;color:var(--tacc,var(--accent))}
+
+.welcome .suggestions{display:flex;grid-template-columns:none;max-width:none;margin:14px 0 0;gap:8px;overflow-x:auto;
+  padding:2px 2px 6px;scrollbar-width:none;justify-content:flex-start}
+.welcome .suggestions::-webkit-scrollbar{display:none}
+.welcome .suggestion{flex:0 0 auto;min-height:0;padding:8px 13px;display:flex;align-items:center;gap:8px;border-radius:20px}
+.welcome .suggestion span{margin:0;font-size:14px;grid-row:auto}
+.welcome .suggestion small{display:none}
+
+.composer-area{padding-bottom:6px}
+.disclaimer{padding-top:6px}
+#attachButton{font-size:17px}
+
+.bottom-nav{display:flex;justify-content:space-around;flex-shrink:0;width:100%;
+  padding:5px 8px max(7px,env(safe-area-inset-bottom));border-top:1px solid var(--border);
+  background:#07050dd9;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.nav-btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:5px 10px;border:0;
+  background:none;border-radius:12px;font-size:10px;color:var(--muted)}
+.nav-btn .ni{font-size:20px;line-height:1;filter:grayscale(1) opacity(.7)}
+.nav-btn.active{color:var(--tacc,var(--accent))}
+.nav-btn.active .ni{filter:none}
+
+@media(max-width:760px){
+  .func-grid{gap:8px;margin-top:18px}
+  .func-btn{padding:10px;min-height:60px}
+  .func-btn b{font-size:12px}
+  .welcome{padding:14px 0 18px}
+}
+@media(max-width:360px){.func-btn small{display:none}.func-btn .ic{font-size:20px}}
 
